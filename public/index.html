@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>URL Shortener</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f4f8;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+      color: #333;
+    }
+    .container { max-width: 700px; margin: 0 auto; }
+    h1 { text-align: center; font-size: 2rem; margin-bottom: 0.4rem; color: #4f46e5; }
+    p.sub { text-align: center; color: #666; margin-bottom: 2rem; }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 1.5rem;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      margin-bottom: 1.5rem;
+    }
+    .input-row { display: flex; gap: 0.75rem; }
+    input[type="text"] {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      border: 2px solid #e2e8f0;
+      border-radius: 8px;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type="text"]:focus { border-color: #4f46e5; }
+    button {
+      background: #4f46e5;
+      color: white;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    button:hover { background: #4338ca; }
+
+    #result { margin-top: 1rem; }
+    .result-box {
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      border-radius: 8px;
+      padding: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .result-box a { color: #16a34a; font-weight: bold; word-break: break-all; }
+    .copy-link {
+      background: #16a34a;
+      color: white;
+      border: none;
+      padding: 0.4rem 0.8rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .error-box {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      color: #dc2626;
+    }
+
+    h2 { font-size: 1.1rem; margin-bottom: 1rem; color: #374151; }
+    .refresh-btn {
+      background: #f3f4f6;
+      color: #374151;
+      font-size: 0.82rem;
+      padding: 0.4rem 0.8rem;
+      float: right;
+    }
+    #urlList { list-style: none; }
+    #urlList li {
+      border-bottom: 1px solid #f3f4f6;
+      padding: 0.75rem 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    #urlList li:last-child { border-bottom: none; }
+    .url-info { flex: 1; min-width: 0; }
+    .short-link { color: #4f46e5; font-weight: bold; font-size: 0.9rem; }
+    .long-link {
+      color: #9ca3af;
+      font-size: 0.78rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 400px;
+    }
+    .click-badge {
+      background: #ede9fe;
+      color: #7c3aed;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.2rem 0.6rem;
+      border-radius: 100px;
+      white-space: nowrap;
+    }
+    .loading { text-align: center; color: #9ca3af; padding: 1rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>✂️ URL Shortener</h1>
+    <p class="sub">Shorten any link instantly. Track clicks with analytics.</p>
+
+    <div class="card">
+      <div class="input-row">
+        <input type="text" id="longUrl" placeholder="Paste your long URL here..." />
+        <button onclick="shortenUrl()">Shorten</button>
+      </div>
+      <div id="result"></div>
+    </div>
+
+    <div class="card">
+      <h2>
+        Recent Links
+        <button class="refresh-btn" onclick="loadUrls()">↻ Refresh</button>
+      </h2>
+      <ul id="urlList"><li class="loading">Loading...</li></ul>
+    </div>
+  </div>
+
+  <script>
+    async function shortenUrl() {
+      const longUrl = document.getElementById('longUrl').value.trim();
+      const resultDiv = document.getElementById('result');
+
+      if (!longUrl) {
+        resultDiv.innerHTML = '<div class="error-box">Please enter a URL</div>';
+        return;
+      }
+
+      try {
+        const res  = await fetch('/api/url/shorten', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ longUrl })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          resultDiv.innerHTML = `<div class="error-box">${data.error || 'Error'}</div>`;
+          return;
+        }
+
+        resultDiv.innerHTML = `
+          <div class="result-box">
+            <a href="${data.shortUrl}" target="_blank">${data.shortUrl}</a>
+            <button class="copy-link" onclick="navigator.clipboard.writeText('${data.shortUrl}').then(()=>this.textContent='Copied!')">Copy</button>
+          </div>`;
+
+        document.getElementById('longUrl').value = '';
+        loadUrls();
+      } catch (err) {
+        resultDiv.innerHTML = '<div class="error-box">Network error. Is the server running?</div>';
+      }
+    }
+
+    async function loadUrls() {
+      const list = document.getElementById('urlList');
+      list.innerHTML = '<li class="loading">Loading...</li>';
+      try {
+        const res  = await fetch('/api/url/all');
+        const data = await res.json();
+
+        if (!data.length) {
+          list.innerHTML = '<li class="loading">No links yet. Shorten one above!</li>';
+          return;
+        }
+
+        list.innerHTML = data.map(url => `
+          <li>
+            <div class="url-info">
+              <div><a class="short-link" href="${url.shortUrl}" target="_blank">${url.shortUrl}</a></div>
+              <div class="long-link" title="${url.longUrl}">${url.longUrl}</div>
+            </div>
+            <span class="click-badge">${url.clicks} click${url.clicks !== 1 ? 's' : ''}</span>
+          </li>`).join('');
+      } catch (err) {
+        list.innerHTML = '<li class="loading">Could not load URLs.</li>';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('longUrl').addEventListener('keypress', e => {
+        if (e.key === 'Enter') shortenUrl();
+      });
+      loadUrls();
+    });
+  </script>
+</body>
+</html>
